@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบสุริยะ 3D — GameHub Explorer</title>
+  <meta name="description" content="สำรวจดาวเคราะห์ในระบบสุริยะแบบ 3 มิติ ตอบคำถามเพื่อปลดล็อกดาวดวงถัดไป" />
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            prompt: ['Prompt', 'sans-serif'],
+          },
+          colors: {
+            space: {
+              900: '#030712',
+              800: '#0b1120',
+              700: '#151e33',
+              card: 'rgba(15, 23, 42, 0.75)',
+            },
+            accent: {
+              cyan: '#06b6d4',
+              gold: '#f59e0b',
+              purple: '#a855f7',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+  <!-- Three.js and OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      font-family: 'Prompt', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #030712;
+      color: #f3f4f6;
+    }
+
+    /* Custom Glassmorphism */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+    }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      transition: all 0.2s ease-in-out;
+    }
+
+    .glass-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+      border-color: rgba(255, 255, 255, 0.35);
+      transform: translateY(-1px);
+    }
+
+    .glass-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* Pulse Glow Animations */
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 15px rgba(6, 182, 212, 0.4); }
+      50% { box-shadow: 0 0 30px rgba(6, 182, 212, 0.8); }
+    }
+
+    .glow-cyan {
+      animation: pulseGlow 2.5s infinite;
+    }
+
+    /* Custom Scrollbar for panel */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.4);
+    }
+
+    /* Planet navigation pill active effects */
+    .nav-pill {
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .nav-pill.active {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.3), rgba(168, 85, 247, 0.3));
+      border-color: #06b6d4;
+      box-shadow: 0 0 12px rgba(6, 182, 212, 0.5);
+    }
+    .nav-pill.locked {
+      opacity: 0.4;
+      cursor: not-allowed;
+      filter: grayscale(0.8);
+    }
+
+    /* Modal Fade Animation */
+    .modal-enter {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    .modal-active {
+      opacity: 1;
+      transform: scale(1);
+      transition: opacity 0.25s ease-out, transform 0.25s ease-out;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden select-none bg-space-900 text-slate-100">
+
+  <!-- Top Navigation Header Bar -->
+  <header class="absolute top-0 left-0 right-0 z-20 p-3 md:p-4 flex items-center justify-between pointer-events-none">
+    <div class="flex items-center gap-3 pointer-events-auto">
+      <a href="javascript:void(0)" onclick="resetView()" class="glass-btn px-3 py-2 rounded-xl text-xs md:text-sm font-medium flex items-center gap-2 hover:text-cyan-300">
+        <i class="fa-solid fa-house"></i>
+        <span class="hidden sm:inline">มุมมองรวม</span>
+      </a>
+      <h1 class="text-base md:text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-sky-200 to-purple-400 flex items-center gap-2 drop-shadow">
+        <i class="fa-solid fa-solar-panel text-cyan-400"></i>
+        <span>ระบบสุริยะ 3D</span>
+      </h1>
+    </div>
+
+    <!-- HUD Control Center -->
+    <div class="flex items-center gap-2 md:gap-3 pointer-events-auto">
+      <!-- Sound toggle -->
+      <button type="button" id="btn-sound" onclick="toggleAudio()" class="glass-btn w-10 h-10 rounded-xl flex items-center justify-center text-slate-200 hover:text-cyan-300" aria-label="เสียง">
+        <i id="sound-icon" class="fa-solid fa-volume-high"></i>
+      </button>
+      <!-- Pause menu -->
+      <button type="button" id="btn-pause" onclick="togglePauseModal(true)" class="glass-btn w-10 h-10 rounded-xl flex items-center justify-center text-slate-200 hover:text-yellow-400" aria-label="พักเกม">
+        <i class="fa-solid fa-pause"></i>
+      </button>
+      <!-- Restart button -->
+      <button type="button" id="btn-restart" onclick="confirmRestart()" class="glass-btn w-10 h-10 rounded-xl flex items-center justify-center text-slate-200 hover:text-red-400" aria-label="เริ่มใหม่">
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- HUD Stats Header Card -->
+  <div class="absolute top-16 md:top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto w-[92%] max-w-lg">
+    <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs md:text-sm font-medium border border-cyan-500/20">
+      <div class="flex items-center gap-2">
+        <i class="fa-solid fa-trophy text-amber-400 text-sm"></i>
+        <span class="text-slate-400">คะแนน:</span>
+        <span id="hud-score" class="font-bold text-amber-300 text-sm md:text-base">0</span>
+      </div>
+      
+      <div class="h-4 w-px bg-slate-700"></div>
+
+      <div class="flex items-center gap-2">
+        <i class="fa-solid fa-unlock text-emerald-400 text-sm"></i>
+        <span class="text-slate-400">ปลดล็อก:</span>
+        <span id="hud-progress" class="font-bold text-emerald-300 text-sm md:text-base">1/8</span>
+      </div>
+
+      <div class="h-4 w-px bg-slate-700"></div>
+
+      <div class="flex items-center gap-2">
+        <i class="fa-solid fa-crosshairs text-cyan-400 text-sm"></i>
+        <span class="text-slate-400 hidden sm:inline">เป้าหมาย:</span>
+        <span id="hud-target" class="font-bold text-cyan-300 text-xs md:text-sm truncate max-w-[100px] sm:max-w-none">ดาวพุธ</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main 3D Canvas -->
+  <main class="w-full h-full relative">
+    <canvas id="solar-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing" aria-label="ฉากระบบสุริยะ 3 มิติ หมุนดูได้ด้วยการลาก"></canvas>
+
+    <!-- On-screen Navigation Hint -->
+    <div id="solar-tip" class="absolute bottom-20 md:bottom-24 left-1/2 -translate-x-1/2 z-10 pointer-events-none text-center">
+      <p class="glass-panel px-4 py-1.5 rounded-full text-[11px] md:text-xs text-slate-300 border border-slate-700/50 flex items-center gap-2">
+        <span><i class="fa-solid fa-hand-pointer text-cyan-400"></i> ลากเพื่อหมุน</span>
+        <span>•</span>
+        <span><i class="fa-solid fa-magnifying-glass-plus text-purple-400"></i> สกรอลล์เพื่อซูม</span>
+        <span>•</span>
+        <span><i class="fa-solid fa-bullseye text-emerald-400"></i> แตะดาวเพื่อสำรวจ</span>
+      </p>
+    </div>
+
+    <!-- Quick Navigation Carousel (Bottom Bar) -->
+    <div class="absolute bottom-3 left-0 right-0 z-20 px-3 flex justify-center pointer-events-auto">
+      <div class="glass-panel p-1.5 rounded-2xl flex items-center gap-1.5 md:gap-2 overflow-x-auto max-w-full custom-scroll">
+        <button type="button" onclick="focusOnSun()" class="nav-pill glass-btn px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap text-amber-300 hover:border-amber-400">
+          <i class="fa-solid fa-sun text-amber-400"></i> ดวงอาทิตย์
+        </button>
+        <div class="w-px h-5 bg-slate-700 mx-0.5"></div>
+        <div id="planet-pills-container" class="flex items-center gap-1.5 md:gap-2">
+          <!-- Dynamic planet pills injected here -->
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Side Drawer / Detail Panel for Selected Planet -->
+  <aside id="planet-panel" class="fixed right-0 top-0 bottom-0 z-30 w-full sm:w-[420px] glass-panel border-l border-slate-700/60 transform translate-x-full transition-transform duration-300 ease-out flex flex-col justify-between p-5 overflow-y-auto custom-scroll shadow-2xl">
+    <div>
+      <!-- Panel Header -->
+      <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+        <div class="flex items-center gap-3">
+          <span id="panel-color-dot" class="w-4 h-4 rounded-full bg-cyan-400 shadow-lg shadow-cyan-500/50"></span>
+          <div>
+            <h2 id="panel-name" class="text-xl font-bold text-white tracking-wide">ดาวพุธ</h2>
+            <p id="panel-english-name" class="text-xs text-slate-400 font-mono">Mercury</p>
+          </div>
+        </div>
+        <button type="button" onclick="closePlanetPanel()" class="glass-btn w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-white" aria-label="ปิด">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Quick Astronomical Stats Grid -->
+      <div class="grid grid-cols-2 gap-2.5 my-4">
+        <div class="bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+          <p class="text-[10px] text-slate-400 uppercase font-semibold">ระยะห่างจากดวงอาทิตย์</p>
+          <p id="panel-stat-distance" class="text-xs md:text-sm font-semibold text-cyan-300 mt-0.5">-</p>
+        </div>
+        <div class="bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+          <p class="text-[10px] text-slate-400 uppercase font-semibold">อุณหภูมิเฉลี่ย</p>
+          <p id="panel-stat-temp" class="text-xs md:text-sm font-semibold text-amber-300 mt-0.5">-</p>
+        </div>
+        <div class="bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+          <p class="text-[10px] text-slate-400 uppercase font-semibold">ระยะเวลาหมุนรอบตัวเอง</p>
+          <p id="panel-stat-day" class="text-xs md:text-sm font-semibold text-emerald-300 mt-0.5">-</p>
+        </div>
+        <div class="bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+          <p class="text-[10px] text-slate-400 uppercase font-semibold">ดวงจันทร์บริวาร</p>
+          <p id="panel-stat-moons" class="text-xs md:text-sm font-semibold text-purple-300 mt-0.5">-</p>
+        </div>
+      </div>
+
+      <!-- Fun Fact Section -->
+      <div class="mb-5 bg-gradient-to-br from-slate-900/80 to-slate-800/50 p-3.5 rounded-2xl border border-slate-700/50">
+        <h3 class="text-xs font-semibold text-cyan-400 flex items-center gap-1.5 mb-1.5">
+          <i class="fa-solid fa-lightbulb text-amber-400"></i>
+          <span>เกร็ดความรู้</span>
+        </h3>
+        <p id="panel-fact" class="text-xs md:text-sm text-slate-200 leading-relaxed">
+          ดาวพุธเป็นดาวเคราะห์ที่อยู่ใกล้ดวงอาทิตย์มากที่สุด...
+        </p>
+      </div>
+
+      <!-- Quiz Section -->
+      <div id="planet-quiz-box" class="bg-slate-900/90 p-4 rounded-2xl border border-cyan-500/30">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-circle-question"></i> คำถามปลดล็อก
+          </span>
+          <span id="quiz-reward-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30">
+            +100 คะแนน
+          </span>
+        </div>
+
+        <p id="quiz-question" class="text-xs md:text-sm font-medium text-slate-100 mb-3 leading-snug">
+          ดาวเคราะห์ดวงใดอยู่ใกล้ดวงอาทิตย์มากที่สุด?
+        </p>
+
+        <!-- Quiz Choices Container -->
+        <div id="quiz-choices" class="space-y-2">
+          <!-- Dynamically populated choices -->
+        </div>
+
+        <!-- Feedback Message Box -->
+        <div id="quiz-feedback" class="mt-3 hidden p-2.5 rounded-xl text-xs font-medium flex items-center gap-2">
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel Footer Action -->
+    <div class="pt-4 border-t border-slate-800 mt-4">
+      <button type="button" onclick="closePlanetPanel()" class="w-full glass-btn py-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white flex items-center justify-center gap-2">
+        <i class="fa-solid fa-arrow-left"></i> กลับสู่แผนที่อวกาศ
+      </button>
+    </div>
+  </aside>
+
+  <!-- MODAL 1: How To Play / Start Screen -->
+  <div id="howto-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md transition-opacity duration-300">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 md:p-8 border border-cyan-500/30 shadow-2xl modal-enter modal-active">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-tr from-cyan-500 to-purple-600 flex items-center justify-center text-3xl text-white shadow-lg shadow-cyan-500/40 glow-cyan">
+        <i class="fa-solid fa-shuttle-space"></i>
+      </div>
+      
+      <h2 class="text-xl md:text-2xl font-bold text-center text-white mb-2">สำรวจระบบสุริยะ 3D</h2>
+      <p class="text-xs md:text-sm text-slate-300 text-center mb-6 leading-relaxed">
+        ยินดีต้อนรับสู่ภารกิจสำรวจอวกาศ! เรียนรู้ความรู้ดาราศาสตร์ ตอบคำถามเพื่อปลดล็อกดาวเคราะห์ให้ครบทั้ง 8 ดวง
+      </p>
+
+      <div class="space-y-3 mb-6 bg-slate-900/60 p-4 rounded-2xl border border-slate-800 text-xs md:text-sm">
+        <div class="flex items-start gap-3">
+          <div class="w-6 h-6 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0 mt-0.5">1</div>
+          <p class="text-slate-300"><strong class="text-white">หมุน & ซูม:</strong> คลิก/แตะลากเพื่อหมุนมุมมอง และสกรอลล์เพื่อย่อขยายฉาก</p>
+        </div>
+        <div class="flex items-start gap-3">
+          <div class="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">2</div>
+          <p class="text-slate-300"><strong class="text-white">คลิกดาวที่เรืองแสง:</strong> เพื่อเรียนรู้ข้อมูลดาราศาสตร์และเปิดโจทย์คำถาม</p>
+        </div>
+        <div class="flex items-start gap-3">
+          <div class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">3</div>
+          <p class="text-slate-300"><strong class="text-white">ตอบถูกต้อง:</strong> ปลดล็อกดาวเคราะห์ดวงถัดไปและสะสมคะแนนพิเศษ!</p>
+        </div>
+      </div>
+
+      <button type="button" onclick="startGame()" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-cyan-500 via-sky-500 to-purple-600 text-white font-bold text-sm md:text-base shadow-lg shadow-cyan-500/30 hover:opacity-95 transition-all transform hover:scale-[1.02] active:scale-[0.98]">
+        <i class="fa-solid fa-rocket mr-2"></i> เริ่มต้นการสำรวจ!
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Pause Game -->
+  <div id="pause-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="glass-panel w-full max-w-sm rounded-3xl p-6 text-center border border-slate-700 shadow-2xl">
+      <div class="w-12 h-12 mx-auto mb-3 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl">
+        <i class="fa-solid fa-pause"></i>
+      </div>
+      <h2 class="text-lg font-bold text-white mb-2">พักเกม</h2>
+      <p class="text-xs text-slate-400 mb-6">คุณสามารถกลับมาเล่นต่อได้ทุกเมื่อ</p>
+
+      <div class="space-y-2.5">
+        <button type="button" onclick="togglePauseModal(false)" class="w-full py-2.5 rounded-xl bg-cyan-500 text-white font-semibold text-xs md:text-sm hover:bg-cyan-400 transition-all">
+          <i class="fa-solid fa-play mr-1.5"></i> เล่นต่อ
+        </button>
+        <button type="button" onclick="restartGame()" class="w-full py-2.5 rounded-xl glass-btn text-slate-200 font-semibold text-xs md:text-sm hover:text-white">
+          <i class="fa-solid fa-rotate-right mr-1.5"></i> เริ่มสำรวจใหม่
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Mission Complete / Result -->
+  <div id="result-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-lg">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 md:p-8 text-center border border-amber-500/40 shadow-2xl relative overflow-hidden">
+      <!-- Background Ambient Glow -->
+      <div class="absolute -top-12 -left-12 w-40 h-40 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -bottom-12 -right-12 w-40 h-40 bg-purple-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+      <div class="w-20 h-20 mx-auto mb-4 rounded-3xl bg-gradient-to-tr from-amber-400 to-yellow-200 flex items-center justify-center text-4xl text-slate-900 shadow-xl shadow-amber-500/30 animate-bounce">
+        <i class="fa-solid fa-trophy"></i>
+      </div>
+
+      <h2 class="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-100 to-amber-400 mb-1">
+        ภารกิจพิชิตจักรวาลสำเร็จ!
+      </h2>
+      <p class="text-xs text-slate-300 mb-4">คุณได้สำรวจและปลดล็อกดาวเคราะห์ครบทั้ง 8 ดวงเรียบร้อยแล้ว</p>
+
+      <!-- Score Card -->
+      <div class="bg-slate-900/80 p-4 rounded-2xl border border-slate-800 mb-6">
+        <div class="text-[11px] text-slate-400 uppercase font-semibold">คะแนนรวมทั้งหมด</div>
+        <div id="final-score" class="text-4xl font-extrabold text-amber-300 my-1">800</div>
+        <div id="final-rating" class="flex justify-center gap-1 text-amber-400 text-sm mt-1">
+          <i class="fa-solid fa-star"></i>
+          <i class="fa-solid fa-star"></i>
+          <i class="fa-solid fa-star"></i>
+          <i class="fa-solid fa-star"></i>
+          <i class="fa-solid fa-star"></i>
+        </div>
+      </div>
+
+      <button type="button" onclick="restartGame()" class="w-full py-3 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/30 hover:opacity-95 transition-all transform hover:scale-[1.02]">
+        <i class="fa-solid fa-rotate-right mr-2"></i> เล่นอีกครั้ง
+      </button>
+    </div>
+  </div>
+
+  <!-- AUDIO SYNTHESIZER AND GAME SCRIPT -->
+  <script>
+    // Web Audio API Sound Generator (No external audio asset files needed)
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            this.ctx = new AudioContext();
+          }
+        }
+      }
+
+      playTone(freq, type = 'sine', duration = 0.15, vol = 0.1) {
+        if (!this.enabled || !this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      }
+
+      playClick() {
+        this.playTone(600, 'sine', 0.08, 0.05);
+      }
+
+      playCorrect() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+          setTimeout(() => this.playTone(f, 'triangle', 0.2, 0.12), i * 90);
+        });
+      }
+
+      playWrong() {
+        if (!this.enabled || !this.ctx) return;
+        this.playTone(200, 'sawtooth', 0.25, 0.1);
+        setTimeout(() => this.playTone(150, 'sawtooth', 0.3, 0.1), 120);
+      }
+
+      playUnlock() {
+        if (!this.enabled || !this.ctx) return;
+        [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+          setTimeout(() => this.playTone(f, 'sine', 0.25, 0.15), i * 80);
+        });
+      }
+    }
+
+    const sfx = new SoundFX();
+
+    function toggleAudio() {
+      sfx.init();
+      sfx.enabled = !sfx.enabled;
+      const icon = document.getElementById('sound-icon');
+      if (sfx.enabled) {
+        icon.className = 'fa-solid fa-volume-high';
+        sfx.playClick();
+      } else {
+        icon.className = 'fa-solid fa-volume-xmark';
+      }
+    }
+
+    // Planet Astronomical Data & Quiz Bank
+    const PLANETS_DATA = [
+      {
+        id: 'mercury',
+        name: 'ดาวพุธ',
+        englishName: 'Mercury',
+        color: '#a1a1aa',
+        radius: 1.2,
+        distance: 14,
+        speed: 0.03,
+        stats: {
+          distance: '57.9 ล้าน กม.',
+          temp: '-180°C ถึง 430°C',
+          day: '59 วันโลก',
+          moons: '0 ดวง'
+        },
+        fact: 'ดาวพุธเป็นดาวเคราะห์ที่อยู่ใกล้ดวงอาทิตย์มากที่สุด ไม่มีชั้นบรรยากาศหนาแน่น ทำให้อุณหภูมิแตกต่างกันสุดขั้วระหว่างกลางวันและกลางคืน',
+        quiz: {
+          question: 'ดาวเคราะห์ดวงใดอยู่ใกล้ดวงอาทิตย์มากที่สุดในระบบสุริยะ?',
+          options: ['ดาวพุธ', 'ดาวศุกร์', 'โลก', 'ดาวอังคาร'],
+          answer: 0
+        }
+      },
+      {
+        id: 'venus',
+        name: 'ดาวศุกร์',
+        englishName: 'Venus',
+        color: '#f59e0b',
+        radius: 2.0,
+        distance: 22,
+        speed: 0.022,
+        stats: {
+          distance: '108.2 ล้าน กม.',
+          temp: 'ประมาณ 465°C',
+          day: '243 วันโลก',
+          moons: '0 ดวง'
+        },
+        fact: 'ดาวศุกร์เป็นดาวเคราะห์ที่ร้อนที่สุดในระบบสุริยะ เนื่องจากมีชั้นบรรยากาศคาร์บอนไดออกไซด์หนาแน่น ดักจับความร้อนด้วยภาวะเรือนกระจกขั้นรุนแรง',
+        quiz: {
+          question: 'เหตุใดดาวศุกร์จึงมีอุณหภูมิพื้นผิวสูงและร้อนที่สุดในระบบสุริยะ?',
+          options: [
+            'อยู่ใกล้ดวงอาทิตย์ที่สุด',
+            'มีชั้นบรรยากาศคาร์บอนไดออกไซด์หนาแน่นสร้างปรากฏการณ์เรือนกระจก',
+            'มีภูเขาไฟระเบิดตลอดเวลา',
+            'แกนกลางผลิตความร้อนเองได้'
+          ],
+          answer: 1
+        }
+      },
+      {
+        id: 'earth',
+        name: 'โลก',
+        englishName: 'Earth',
+        color: '#3b82f6',
+        radius: 2.2,
+        distance: 32,
+        speed: 0.016,
+        hasMoon: true,
+        stats: {
+          distance: '149.6 ล้าน กม.',
+          temp: 'ประมาณ 15°C',
+          day: '24 ชั่วโมง',
+          moons: '1 ดวง (ดวงจันทร์)'
+        },
+        fact: 'โลกเป็นดาวเคราะห์ดวงเดียวที่ยืนยันว่ามีสิ่งมีชีวิต อาศัยอยู่ในเขตที่เอื้อต่อการมีชีวิต (Habitable Zone) มีน้ำในสถานะของเหลวปกคลุมถึง 71%',
+        quiz: {
+          question: 'พื้นผิวโลกถูกปกคลุมด้วยน้ำคิดเป็นสัดส่วนโดยประมาณเท่าใด?',
+          options: ['ประมาณ 50%', 'ประมาณ 60%', 'ประมาณ 71%', 'ประมาณ 85%'],
+          answer: 2
+        }
+      },
+      {
+        id: 'mars',
+        name: 'ดาวอังคาร',
+        englishName: 'Mars',
+        color: '#ef4444',
+        radius: 1.6,
+        distance: 42,
+        speed: 0.012,
+        stats: {
+          distance: '227.9 ล้าน กม.',
+          temp: 'ประมาณ -60°C',
+          day: '24.6 ชั่วโมง',
+          moons: '2 ดวง (โฟบอส, ดีมอส)'
+        },
+        fact: 'ดาวอังคารมีฉายาว่า "ดาวเคราะห์สีแดง" เนื่องจากมีแร่เหล็กออกไซด์ (สนิม) บนพื้นผิวอย่างหนาแน่น มีภูเขาไฟโอลิมปัสซึ่งสูงที่สุดในระบบสุริยะ',
+        quiz: {
+          question: 'ฉายา "ดาวเคราะห์สีแดง" ของดาวอังคารเกิดจากสิ่งใดบนพื้นผิว?',
+          options: [
+            'ฝุ่นทรายสีแดงจากลาวา',
+            'แร่เหล็กออกไซด์ (สนิมเหล็ก)',
+            'ความร้อนแรงจากแกนกลางดาว',
+            'ก๊าซแอมโมเนียในบรรยากาศ'
+          ],
+          answer: 1
+        }
+      },
+      {
+        id: 'jupiter',
+        name: 'ดาวพฤหัสบดี',
+        englishName: 'Jupiter',
+        color: '#d97706',
+        radius: 4.8,
+        distance: 58,
+        speed: 0.008,
+        stats: {
+          distance: '778.5 ล้าน กม.',
+          temp: 'ประมาณ -110°C',
+          day: '9.9 ชั่วโมง',
+          moons: '95 ดวง (เช่น ไอโอ, ยูโรปา)'
+        },
+        fact: 'ดาวพฤหัสบดีเป็นดาวเคราะห์ที่ใหญ่ที่สุดในระบบสุริยะ มีมวลมากกว่าดาวเคราะห์อื่นรวมกัน 2.5 เท่า มีจุดแดงใหญ่ (Great Red Spot) ซึ่งเป็นพายุยักษ์หมุนวน',
+        quiz: {
+          question: 'จุดแดงใหญ่ (Great Red Spot) บนดาวพฤหัสบดีคืออะไร?',
+          options: [
+            'อุกกาบาตขนาดใหญ่ที่ฝังอยู่',
+            'พายุหมุนขนาดมหึมาที่พัดมานานหลายร้อยปี',
+            'ทะเลลาวาหลอมเหลว',
+            'เงาของดวงจันทร์บริวาร'
+          ],
+          answer: 1
+        }
+      },
+      {
+        id: 'saturn',
+        name: 'ดาวเสาร์',
+        englishName: 'Saturn',
+        color: '#fef08a',
+        radius: 4.0,
+        distance: 74,
+        speed: 0.005,
+        hasRings: true,
+        stats: {
+          distance: '1,434 ล้าน กม.',
+          temp: 'ประมาณ -140°C',
+          day: '10.7 ชั่วโมง',
+          moons: '146 ดวง (เช่น ไททัน)'
+        },
+        fact: 'ดาวเสาร์โดดเด่นด้วยวงแหวนขนาดมหึมาตระการตาที่ทำจากก้อนน้ำแข็งและหิน มีความหนาแน่นต่ำมากจนสามารถลอยน้ำได้หากมีมหาสมุทรใหญ่พอ',
+        quiz: {
+          question: 'วงแหวนที่สวยงามของดาวเสาร์ประกอบด้วยวัตถุประเภทใดเป็นหลัก?',
+          options: [
+            'แก็สพิษและควันไฟ',
+            'ก้อนน้ำแข็ง หิน และฝุ่นอวกาศ',
+            'ผลึกเพชรและแร่ทองคำ',
+            'โลหะหลอมเหลว'
+          ],
+          answer: 1
+        }
+      },
+      {
+        id: 'uranus',
+        name: 'ดาวยูเรนัส',
+        englishName: 'Uranus',
+        color: '#06b6d4',
+        radius: 3.0,
+        distance: 88,
+        speed: 0.003,
+        hasRings: true,
+        ringColor: '#22d3ee',
+        stats: {
+          distance: '2,871 ล้าน กม.',
+          temp: 'ประมาณ -195°C',
+          day: '17.2 ชั่วโมง',
+          moons: '28 ดวง'
+        },
+        fact: 'ดาวยูเรนัสเป็นดาวเคราะห์ยักษ์น้ำแข็ง มีความโดดเด่นคือแกนหมุนเอียงถึง 98 องศา ทำให้เหมือนหมุนตะแคงข้างไปตามแนวโคจรรอบดวงอาทิตย์',
+        quiz: {
+          question: 'ดาวยูเรนัสมีความโดดเด่นเฉพาะตัวที่ไม่เหมือนดาวดวงอื่นอย่างไร?',
+          options: [
+            'หมุนรอบตัวเองเร็วที่สุด',
+            'แกนหมุนเอียงเกือบเก้าสิบองศา (ตะแคงหมุน)',
+            'ไม่มีวงแหวนรอบตัวเลย',
+            'เปลี่ยนทิศทางโคจรรอบดวงอาทิตย์ได้'
+          ],
+          answer: 1
+        }
+      },
+      {
+        id: 'neptune',
+        name: 'ดาวเนปจูน',
+        englishName: 'Neptune',
+        color: '#2563eb',
+        radius: 2.8,
+        distance: 102,
+        speed: 0.002,
+        stats: {
+          distance: '4,495 ล้าน กม.',
+          temp: '-200°C',
+          day: '16.1 ชั่วโมง',
+          moons: '16 ดวง (เช่น ไตรตอน)'
+        },
+        fact: 'ดาวเนปจูนเป็นดาวเคราะห์ที่อยู่ไกลที่สุด มีสีฟ้าเข้มสดใสจากก๊าซมีเทนในชั้นบรรยากาศ และมีกระแสลมพายุพัดแรงที่สุดในระบบสุริยะ',
+        quiz: {
+          question: 'ก๊าซชนิดใดในชั้นบรรยากาศที่ทำให้ดาวเนปจูนมีสีฟ้าเข้มสวยงาม?',
+          options: ['ก๊าซออกซิเจน', 'ก๊าซมีเทน', 'ก๊าซไฮโดรเจน', 'ก๊าซไนโตรเจน'],
+          answer: 1
+        }
+      }
+    ];
+
+    // Procedural Texture Generator using HTML5 Canvas (100% self-contained)
+    function createProceduralTexture(type, colorHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = colorHex;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Noise & Patterns based on planet type
+      if (type === 'sun') {
+        const grad = ctx.createRadialGradient(256, 128, 10, 256, 128, 256);
+        grad.addColorStop(0, '#fffbeb');
+        grad.addColorStop(0.3, '#fde047');
+        grad.addColorStop(0.7, '#f97316');
+        grad.addColorStop(1, '#ea580c');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 256);
+
+        // Sunspot noise
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+        for (let i = 0; i < 400; i++) {
+          ctx.beginPath();
+          ctx.arc(Math.random() * 512, Math.random() * 256, Math.random() * 8 + 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (type === 'jupiter' || type === 'saturn') {
+        // Horizontal atmospheric bands
+        for (let y = 0; y < 256; y += 4) {
+          const alpha = Math.sin(y * 0.1) * 0.25 + 0.15;
+          ctx.fillStyle = y % 8 === 0 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
+          ctx.fillRect(0, y, 512, 6);
+        }
+        if (type === 'jupiter') {
+          // Great Red Spot
+          ctx.fillStyle = '#b91c1c';
+          ctx.beginPath();
+          ctx.ellipse(350, 170, 35, 20, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (type === 'earth') {
+        // Continents mock green/brown noise
+        ctx.fillStyle = '#15803d';
+        for (let i = 0; i < 45; i++) {
+          ctx.beginPath();
+          ctx.arc(Math.random() * 512, Math.random() * 256, Math.random() * 35 + 15, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Ice caps
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 512, 25);
+        ctx.fillRect(0, 231, 512, 25);
+      } else {
+        // Generic cratering & surface variance
+        ctx.fillStyle = 'rgba(0,0,0,0.15)';
+        for (let i = 0; i < 300; i++) {
+          ctx.beginPath();
+          ctx.arc(Math.random() * 512, Math.random() * 256, Math.random() * 5 + 1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      return texture;
+    }
+
+    // Saturn Ring Canvas Texture Generator
+    function createSaturnRingTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 1;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 256, 0);
+      grad.addColorStop(0.0, 'rgba(254, 240, 138, 0.0)');
+      grad.addColorStop(0.2, 'rgba(254, 240, 138, 0.8)');
+      grad.addColorStop(0.5, 'rgba(217, 119, 6, 0.4)');
+      grad.addColorStop(0.8, 'rgba(254, 240, 138, 0.7)');
+      grad.addColorStop(1.0, 'rgba(254, 240, 138, 0.0)');
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 1);
+
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    // Three.js Core Game Variables
+    let scene, camera, renderer, controls;
+    let sunMesh, sunGlow;
+    const planetMeshes = [];
+    const orbitLines = [];
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    // Game Progression State
+    const gameState = {
+      score: 0,
+      unlockedIndex: 0, // Starts at 0 (Mercury unlocked first)
+      selectedPlanetIndex: null,
+      targetCameraPos: null,
+      targetLookAt: new THREE.Vector3(0, 0, 0),
+      isCameraTransitioning: false,
+      answeredPlanets: new Set()
+    };
+
+    function initThreeScene() {
+      const container = document.getElementById('solar-canvas');
+      
+      // Scene
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x030712, 0.0015);
+
+      // Camera
+      camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 45, 110);
+
+      // Renderer
+      renderer = new THREE.WebGLRenderer({ canvas: container, antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+      // Orbit Controls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.maxDistance = 220;
+      controls.minDistance = 6;
+      controls.maxPolarAngle = Math.PI / 2 + 0.1;
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
+      scene.add(ambientLight);
+
+      // Central Sun Point Light
+      const sunLight = new THREE.PointLight(0xfffbeb, 2.5, 400);
+      scene.add(sunLight);
+
+      // Create Stars Particle Field
+      createStarfield();
+
+      // Create Central Sun
+      createSun();
+
+      // Create Planets & Orbit Paths
+      PLANETS_DATA.forEach((data, index) => {
+        // Orbit Line Ring
+        const orbitGeo = new THREE.RingGeometry(data.distance - 0.15, data.distance + 0.15, 128);
+        const orbitMat = new THREE.MeshBasicMaterial({
+          color: index <= gameState.unlockedIndex ? 0x06b6d4 : 0x334155,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: index <= gameState.unlockedIndex ? 0.4 : 0.15
+        });
+        const orbitMesh = new THREE.Mesh(orbitGeo, orbitMat);
+        orbitMesh.rotation.x = Math.PI / 2;
+        scene.add(orbitMesh);
+        orbitLines.push(orbitMesh);
+
+        // Planet Sphere Geometry & Mesh
+        const planetGeo = new THREE.SphereGeometry(data.radius, 32, 32);
+        const texture = createProceduralTexture(data.id, data.color);
+        const planetMat = new THREE.MeshStandardMaterial({
+          map: texture,
+          roughness: 0.7,
+          metalness: 0.1
+        });
+        const planetMesh = new THREE.Mesh(planetGeo, planetMat);
+        
+        // Initial Angle offset
+        planetMesh.userData = {
+          index: index,
+          angle: (index * Math.PI) / 4,
+          distance: data.distance,
+          speed: data.speed,
+          radius: data.radius,
+          data: data
+        };
+
+        // Saturn & Uranus Rings
+        if (data.hasRings) {
+          const ringInner = data.radius * 1.4;
+          const ringOuter = data.radius * 2.5;
+          const ringGeo = new THREE.RingGeometry(ringInner, ringOuter, 64);
+          const ringMat = new THREE.MeshBasicMaterial({
+            map: createSaturnRingTexture(),
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.85
+          });
+          const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+          ringMesh.rotation.x = Math.PI / 2.3;
+          planetMesh.add(ringMesh);
+        }
+
+        // Selection / Target Aura Glow Ring
+        const glowGeo = new THREE.RingGeometry(data.radius * 1.3, data.radius * 1.6, 32);
+        const glowMat = new THREE.MeshBasicMaterial({
+          color: 0x06b6d4,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0
+        });
+        const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+        glowMesh.rotation.x = Math.PI / 2;
+        glowMesh.name = 'glowRing';
+        planetMesh.add(glowMesh);
+
+        scene.add(planetMesh);
+        planetMeshes.push(planetMesh);
+      });
+
+      // Window Resize Listener
+      window.addEventListener('resize', onWindowResize);
+
+      // Canvas Pointer Raycaster Event Listener
+      container.addEventListener('pointerdown', onCanvasClick);
+
+      // Render Dynamic Bottom Navigation Pills
+      renderPlanetPills();
+    }
+
+    // Starfield Background Generator
+    function createStarfield() {
+      const starGeo = new THREE.BufferGeometry();
+      const count = 3000;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count * 3; i += 3) {
+        positions[i] = (Math.random() - 0.5) * 500;
+        positions[i + 1] = (Math.random() - 0.5) * 500;
+        positions[i + 2] = (Math.random() - 0.5) * 500;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.7,
+        transparent: true,
+        opacity: 0.8
+      });
+      const starPoints = new THREE.Points(starGeo, starMat);
+      scene.add(starPoints);
+    }
+
+    // Sun Mesh Generator
+    function createSun() {
+      const sunGeo = new THREE.SphereGeometry(6.5, 32, 32);
+      const sunTexture = createProceduralTexture('sun', '#f59e0b');
+      const sunMat = new THREE.MeshBasicMaterial({ map: sunTexture });
+      sunMesh = new THREE.Mesh(sunGeo, sunMat);
+      
+      // Corona Glow Sprite
+      const glowGeo = new THREE.SphereGeometry(7.6, 32, 32);
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0.25,
+        side: THREE.BackSide
+      });
+      sunGlow = new THREE.Mesh(glowGeo, glowMat);
+      sunMesh.add(sunGlow);
+
+      scene.add(sunMesh);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function onCanvasClick(e) {
+      if (e.target.id !== 'solar-canvas') return;
+      
+      // Calculate pointer position in normalized device coordinates
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(planetMeshes, true);
+
+      if (intersects.length > 0) {
+        let hitObject = intersects[0].object;
+        while (hitObject.parent && !hitObject.userData.data) {
+          hitObject = hitObject.parent;
+        }
+        if (hitObject.userData && hitObject.userData.index !== undefined) {
+          sfx.playClick();
+          selectPlanet(hitObject.userData.index);
+        }
+      }
+    }
+
+    function selectPlanet(index) {
+      // Check lock state
+      if (index > gameState.unlockedIndex) {
+        showLockedNotification(PLANETS_DATA[index].name);
+        return;
+      }
+
+      gameState.selectedPlanetIndex = index;
+      const targetMesh = planetMeshes[index];
+
+      // Highlight target planet glow
+      planetMeshes.forEach((mesh, idx) => {
+        const glow = mesh.getObjectByName('glowRing');
+        if (glow) {
+          glow.material.opacity = idx === index ? 0.9 : 0;
+        }
+      });
+
+      // Camera Fly-To target interpolation
+      const pPos = new THREE.Vector3();
+      targetMesh.getWorldPosition(pPos);
+
+      const offset = targetMesh.userData.radius * 4.5 + 4;
+      gameState.targetCameraPos = new THREE.Vector3(
+        pPos.x + offset,
+        pPos.y + offset * 0.5,
+        pPos.z + offset
+      );
+      gameState.targetLookAt.copy(pPos);
+      gameState.isCameraTransitioning = true;
+
+      // Update Planet Detail Drawer Panel
+      updatePlanetPanel(targetMesh.userData.data);
+      document.getElementById('planet-panel').classList.remove('translate-x-full');
+
+      // Update dynamic pills UI
+      updatePlanetPillsUI();
+    }
+
+    function resetView() {
+      sfx.playClick();
+      gameState.selectedPlanetIndex = null;
+      gameState.targetCameraPos = new THREE.Vector3(0, 45, 110);
+      gameState.targetLookAt = new THREE.Vector3(0, 0, 0);
+      gameState.isCameraTransitioning = true;
+
+      // Hide glow rings
+      planetMeshes.forEach(mesh => {
+        const glow = mesh.getObjectByName('glowRing');
+        if (glow) glow.material.opacity = 0;
+      });
+
+      closePlanetPanel();
+      updatePlanetPillsUI();
+    }
+
+    function focusOnSun() {
+      resetView();
+    }
+
+    function closePlanetPanel() {
+      document.getElementById('planet-panel').classList.add('translate-x-full');
+    }
+
+    function showLockedNotification(planetName) {
+      sfx.playWrong();
+      const targetName = PLANETS_DATA[gameState.unlockedIndex].name;
+      const tip = document.getElementById('solar-tip');
+      const originalText = tip.innerHTML;
+
+      tip.innerHTML = `
+        <p class="glass-panel px-4 py-2 rounded-full text-xs text-amber-300 border border-amber-500/50 flex items-center gap-2 animate-bounce">
+          <i class="fa-solid fa-lock text-amber-400"></i>
+          <span>ตอบคำถามและปลดล็อก <strong>${targetName}</strong> ก่อนสำรวจ ${planetName}!</span>
+        </p>
+      `;
+
+      setTimeout(() => {
+        tip.innerHTML = originalText;
+      }, 3200);
+    }
+
+    function updatePlanetPanel(data) {
+      document.getElementById('panel-name').textContent = data.name;
+      document.getElementById('panel-english-name').textContent = data.englishName;
+      document.getElementById('panel-color-dot').style.backgroundColor = data.color;
+
+      document.getElementById('panel-stat-distance').textContent = data.stats.distance;
+      document.getElementById('panel-stat-temp').textContent = data.stats.temp;
+      document.getElementById('panel-stat-day').textContent = data.stats.day;
+      document.getElementById('panel-stat-moons').textContent = data.stats.moons;
+
+      document.getElementById('panel-fact').textContent = data.fact;
+
+      // Quiz interface populate
+      document.getElementById('quiz-question').textContent = data.quiz.question;
+      const choicesContainer = document.getElementById('quiz-choices');
+      choicesContainer.innerHTML = '';
+
+      const feedbackBox = document.getElementById('quiz-feedback');
+      feedbackBox.className = 'mt-3 hidden p-2.5 rounded-xl text-xs font-medium flex items-center gap-2';
+
+      const isAlreadyAnswered = gameState.answeredPlanets.has(data.id);
+
+      data.quiz.options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `w-full text-left p-3 rounded-xl glass-btn text-xs font-medium transition-all flex items-center justify-between ${
+          isAlreadyAnswered ? 'opacity-60 cursor-default' : 'hover:border-cyan-400'
+        }`;
+        btn.innerHTML = `
+          <span>${opt}</span>
+          <i class="fa-regular fa-circle text-slate-500 choice-icon"></i>
+        `;
+
+        if (!isAlreadyAnswered) {
+          btn.onclick = () => submitAnswer(idx, data, btn);
+        } else if (idx === data.quiz.answer) {
+          btn.classList.add('border-emerald-500', 'bg-emerald-500/20');
+          btn.querySelector('.choice-icon').className = 'fa-solid fa-circle-check text-emerald-400';
+        }
+
+        choicesContainer.appendChild(btn);
+      });
+    }
+
+    function submitAnswer(chosenIdx, data, clickedBtn) {
+      const feedbackBox = document.getElementById('quiz-feedback');
+      feedbackBox.classList.remove('hidden');
+
+      if (chosenIdx === data.quiz.answer) {
+        // Correct Answer
+        sfx.playCorrect();
+        clickedBtn.classList.add('border-emerald-500', 'bg-emerald-500/20');
+        clickedBtn.querySelector('.choice-icon').className = 'fa-solid fa-circle-check text-emerald-400';
+
+        feedbackBox.className = 'mt-3 p-2.5 rounded-xl text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-2';
+        feedbackBox.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400 text-sm"></i> <span>ถูกต้อง! คุณได้รับ 100 คะแนน</span>';
+
+        if (!gameState.answeredPlanets.has(data.id)) {
+          gameState.answeredPlanets.add(data.id);
+          gameState.score += 100;
+
+          // Unlock next planet if applicable
+          const pIndex = PLANETS_DATA.findIndex(p => p.id === data.id);
+          if (pIndex === gameState.unlockedIndex && gameState.unlockedIndex < PLANETS_DATA.length - 1) {
+            gameState.unlockedIndex++;
+            sfx.playUnlock();
+            
+            // Update Orbit Line Mesh Opacity
+            if (orbitLines[gameState.unlockedIndex]) {
+              orbitLines[gameState.unlockedIndex].material.color.setHex(0x06b6d4);
+              orbitLines[gameState.unlockedIndex].material.opacity = 0.4;
+            }
+          }
+
+          updateHUD();
+          renderPlanetPills();
+
+          // Check Win condition (All 8 Planets Unlocked and Answered)
+          if (gameState.answeredPlanets.size === PLANETS_DATA.length) {
+            setTimeout(showVictoryModal, 1500);
+          }
+        }
+      } else {
+        // Incorrect Answer
+        sfx.playWrong();
+        clickedBtn.classList.add('border-red-500', 'bg-red-500/20');
+        clickedBtn.querySelector('.choice-icon').className = 'fa-solid fa-circle-xmark text-red-400';
+
+        feedbackBox.className = 'mt-3 p-2.5 rounded-xl text-xs font-medium bg-red-500/20 text-red-300 border border-red-500/40 flex items-center gap-2';
+        feedbackBox.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-red-400 text-sm"></i> <span>ยังไม่ถูกต้อง ลองพิจารณาข้อมูลใหม่อีกครั้ง!</span>';
+      }
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-score').textContent = gameState.score;
+      document.getElementById('hud-progress').textContent = `${gameState.answeredPlanets.size}/8`;
+      
+      const targetPlanet = PLANETS_DATA[gameState.unlockedIndex];
+      document.getElementById('hud-target').textContent = targetPlanet ? targetPlanet.name : 'สำเร็จแล้ว';
+    }
+
+    function renderPlanetPills() {
+      const container = document.getElementById('planet-pills-container');
+      container.innerHTML = '';
+
+      PLANETS_DATA.forEach((planet, idx) => {
+        const isUnlocked = idx <= gameState.unlockedIndex;
+        const isActive = gameState.selectedPlanetIndex === idx;
+
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.onclick = () => {
+          sfx.playClick();
+          selectPlanet(idx);
+        };
+        pill.className = `nav-pill glass-btn px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ${
+          isActive ? 'active' : ''
+        } ${!isUnlocked ? 'locked' : 'hover:border-cyan-400'}`;
+
+        pill.innerHTML = `
+          <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${planet.color}"></span>
+          <span class="${isUnlocked ? 'text-slate-200' : 'text-slate-500'}">${planet.name}</span>
+          ${!isUnlocked ? '<i class="fa-solid fa-lock text-[10px] text-slate-500"></i>' : ''}
+        `;
+
+        container.appendChild(pill);
+      });
+    }
+
+    function updatePlanetPillsUI() {
+      renderPlanetPills();
+    }
+
+    // Main Three.js Animation Loop
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Rotate Sun slowly
+      if (sunMesh) {
+        sunMesh.rotation.y += 0.002;
+      }
+
+      // Orbital rotation physics
+      planetMeshes.forEach((mesh) => {
+        mesh.userData.angle += mesh.userData.speed * 0.25;
+        mesh.position.x = Math.cos(mesh.userData.angle) * mesh.userData.distance;
+        mesh.position.z = Math.sin(mesh.userData.angle) * mesh.userData.distance;
+        mesh.rotation.y += 0.01;
+      });
+
+      // Smooth Camera Lerp Transitions
+      if (gameState.isCameraTransitioning && gameState.targetCameraPos) {
+        camera.position.lerp(gameState.targetCameraPos, 0.05);
+        controls.target.lerp(gameState.targetLookAt, 0.05);
+
+        if (camera.position.distanceTo(gameState.targetCameraPos) < 0.2) {
+          gameState.isCameraTransitioning = false;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Modal Control Functions
+    function startGame() {
+      sfx.init();
+      sfx.playClick();
+      const modal = document.getElementById('howto-modal');
+      modal.classList.add('opacity-0', 'pointer-events-none');
+      setTimeout(() => modal.classList.add('hidden'), 300);
+    }
+
+    function togglePauseModal(show) {
+      sfx.playClick();
+      const modal = document.getElementById('pause-modal');
+      if (show) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function confirmRestart() {
+      sfx.playClick();
+      if (confirm('คุณต้องการเริ่มสำรวจระบบสุริยะใหม่ทั้งหมดใช่หรือไม่?')) {
+        restartGame();
+      }
+    }
+
+    function restartGame() {
+      gameState.score = 0;
+      gameState.unlockedIndex = 0;
+      gameState.selectedPlanetIndex = null;
+      gameState.answeredPlanets.clear();
+
+      orbitLines.forEach((line, idx) => {
+        line.material.color.setHex(idx === 0 ? 0x06b6d4 : 0x334155);
+        line.material.opacity = idx === 0 ? 0.4 : 0.15;
+      });
+
+      updateHUD();
+      resetView();
+      
+      document.getElementById('pause-modal').classList.add('hidden');
+      document.getElementById('result-modal').classList.add('hidden');
+    }
+
+    function showVictoryModal() {
+      sfx.playUnlock();
+      document.getElementById('final-score').textContent = gameState.score;
+      const modal = document.getElementById('result-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    // Initial Window Onload Trigger
+    window.onload = function() {
+      initThreeScene();
+      animate();
+      updateHUD();
+    };
+  </script>
+</body>
+</html>
